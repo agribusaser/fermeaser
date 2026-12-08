@@ -6164,7 +6164,19 @@ document.addEventListener(
             "✓ Incubation séparée dans incubation.js."
         );
 
-           afficherFormulaireRapportEntreeElevage();
+           
+        // Afficher le rapport d'entrée
+        afficherFormulaireRapportEntreeElevage();
+
+        // Afficher les commandes du Shift
+        chargerCommandesShiftElevage()
+            .catch(function (erreur) {
+                console.error(
+                    "Erreur affichage des commandes du Shift :",
+                    erreur
+                );
+            });
+
     }
 );
 
