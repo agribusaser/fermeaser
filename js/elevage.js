@@ -6178,6 +6178,498 @@ window.enregistrerBatimentsDuShift =
 
 
 /* =========================================================
+   18 BIS. PAUSE / LUNCH ET FIN DE SHIFT
+   FERME ASHER ERP
+========================================================= */
+
+// Rechercher une pause encore active.
+async function obtenirPauseActiveShift(shiftId) {
+
+    const { data, error } = await window.supabaseClient
+        .from("shifts_elevage_pauses")
+        .select("*")
+        .eq("shift_id", shiftId)
+        .is("heure_fin", null)
+        .order("heure_debut", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (error) {
+        console.error("Erreur lecture pause active :", error);
+        throw error;
+    }
+
+    return data || null;
+}
+
+
+// Afficher les boutons de gestion du Shift.
+async function chargerCommandesShiftElevage() {
+
+    const zone = document.getElementById("zoneShiftEnCours");
+
+    if (!zone || !supabaseDisponiblePourShift()) {
+        return false;
+    }
+
+    const shift = await obtenirShiftEnCours();
+
+    let panneau = document.getElementById(
+        "commandesShiftElevage"
+    );
+
+    if (!shift) {
+        if (panneau) panneau.remove();
+        return false;
+    }
+
+    const pause = await obtenirPauseActiveShift(shift.id);
+
+    if (!panneau) {
+
+        panneau = document.createElement("div");
+
+        panneau.id = "commandesShiftElevage";
+
+        panneau.className =
+            "card border-0 shadow-sm mt-3";
+
+        zone.appendChild(panneau);
+    }
+
+    panneau.innerHTML = `
+        <div class="card-header bg-light d-flex
+                    justify-content-between align-items-center">
+
+            <strong>
+                <i class="fa-solid fa-clock me-2"></i>
+                Gestion du Shift
+            </strong>
+
+            <span class="badge ${
+                pause
+                    ? "bg-warning text-dark"
+                    : "bg-success"
+            }">
+                ${pause ? "En pause" : "En service"}
+            </span>
+
+        </div>
+
+        <div class="card-body">
+
+            <div class="d-flex flex-wrap gap-2 mb-3">
+
+                ${
+                    pause
+                    ? `
+                        <button
+                            type="button"
+                            class="btn btn-success"
+                            id="btnReprendreShift">
+
+                            <i class="fa-solid fa-play me-2"></i>
+                            Reprendre le travail
+
+                        </button>
+                    `
+                    : `
+                        <button
+                            type="button"
+                            class="btn btn-warning"
+                            id="btnPauseShift">
+
+                            <i class="fa-solid fa-mug-hot me-2"></i>
+                            Lunch / Pause
+
+                        </button>
+                    `
+                }
+
+                <button
+                    type="button"
+                    class="btn btn-danger"
+                    id="btnOuvrirFinShift">
+
+                    <i class="fa-solid fa-stop me-2"></i>
+                    Fin de Shift
+
+                </button>
+
+            </div>
+
+            ${
+                pause
+                ? `
+                    <div class="alert alert-warning">
+                        Pause commencée :
+                        ${new Date(
+                            pause.heure_debut
+                        ).toLocaleString("fr-FR")}
+                    </div>
+                `
+                : ""
+            }
+
+            <div
+                id="formulaireFinShift"
+                class="border rounded p-3 mt-3 d-none">
+
+                <h6 class="mb-3">
+                    Rapport obligatoire de fin de Shift
+                </h6>
+
+                <label
+                    for="observationsSortieShift"
+                    class="form-label">
+
+                    Rapport de sortie de l'agent
+
+                </label>
+
+                <textarea
+                    id="observationsSortieShift"
+                    class="form-control"
+                    rows="6"
+                    required
+                    placeholder="1. Travaux réalisés
+2. État des animaux
+3. Mortalité et animaux malades
+4. Aliments et eau
+5. Problèmes rencontrés
+6. Travaux non terminés
+7. Consignes pour l'agent suivant">
+                </textarea>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+
+                    <button
+                        type="button"
+                        class="btn btn-danger"
+                        id="btnConfirmerFinShift">
+
+                        <i class="fa-solid fa-check me-2"></i>
+                        Valider le rapport et terminer
+
+                    </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline-secondary"
+                        id="btnAnnulerFinShift">
+
+                        Annuler
+
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+    `;
+
+    const pauseBtn = document.getElementById(
+        "btnPauseShift"
+    );
+
+    if (pauseBtn) {
+        pauseBtn.addEventListener(
+            "click",
+            commencerPauseShiftElevage
+        );
+    }
+
+    const reprendreBtn = document.getElementById(
+        "btnReprendreShift"
+    );
+
+    if (reprendreBtn) {
+        reprendreBtn.addEventListener(
+            "click",
+            reprendreShiftElevage
+        );
+    }
+
+    const finBtn = document.getElementById(
+        "btnOuvrirFinShift"
+    );
+
+    if (finBtn) {
+        finBtn.addEventListener("click", function () {
+
+            document.getElementById(
+                "formulaireFinShift"
+            ).classList.remove("d-none");
+
+        });
+    }
+
+    const annulerBtn = document.getElementById(
+        "btnAnnulerFinShift"
+    );
+
+    if (annulerBtn) {
+        annulerBtn.addEventListener("click", function () {
+
+            document.getElementById(
+                "formulaireFinShift"
+            ).classList.add("d-none");
+
+        });
+    }
+
+    const confirmerBtn = document.getElementById(
+        "btnConfirmerFinShift"
+    );
+
+    if (confirmerBtn) {
+        confirmerBtn.addEventListener(
+            "click",
+            terminerShiftElevage
+        );
+    }
+
+    return true;
+}
+
+
+// Commencer une pause.
+async function commencerPauseShiftElevage() {
+
+    const shift = await obtenirShiftEnCours();
+
+    if (!shift) {
+        return alert("Aucun Shift actif.");
+    }
+
+    const pauseExistante =
+        await obtenirPauseActiveShift(shift.id);
+
+    if (pauseExistante) {
+        return alert("Une pause est déjà en cours.");
+    }
+
+    const { error } = await window.supabaseClient
+        .from("shifts_elevage_pauses")
+        .insert([{
+
+            shift_id: shift.id,
+
+            agent_nom:
+                shift.agent_nom || obtenirUtilisateur(),
+
+            type_pause: "Lunch / Pause",
+
+            heure_debut: new Date().toISOString()
+
+        }]);
+
+    if (error) {
+
+        console.error(
+            "Erreur démarrage pause :",
+            error
+        );
+
+        return alert(
+            "Impossible de démarrer la pause : " +
+            error.message
+        );
+    }
+
+    alert("Pause enregistrée.");
+
+    await chargerCommandesShiftElevage();
+}
+
+
+// Reprendre le travail après la pause.
+async function reprendreShiftElevage() {
+
+    const shift = await obtenirShiftEnCours();
+
+    if (!shift) {
+        return alert("Aucun Shift actif.");
+    }
+
+    const pause =
+        await obtenirPauseActiveShift(shift.id);
+
+    if (!pause) {
+        return alert("Aucune pause active.");
+    }
+
+    const { error } = await window.supabaseClient
+        .from("shifts_elevage_pauses")
+        .update({
+            heure_fin: new Date().toISOString()
+        })
+        .eq("id", pause.id);
+
+    if (error) {
+
+        console.error(
+            "Erreur reprise après pause :",
+            error
+        );
+
+        return alert(
+            "Impossible d'enregistrer la reprise : " +
+            error.message
+        );
+    }
+
+    alert("Reprise du travail enregistrée.");
+
+    await chargerCommandesShiftElevage();
+}
+
+
+// Terminer le Shift avec rapport obligatoire.
+async function terminerShiftElevage() {
+
+    const shift = await obtenirShiftEnCours();
+
+    if (!shift) {
+        return alert("Aucun Shift actif.");
+    }
+
+    const champ = document.getElementById(
+        "observationsSortieShift"
+    );
+
+    const rapport = champ
+        ? champ.value.trim()
+        : "";
+
+    if (rapport.length < 10) {
+
+        alert(
+            "Le rapport de fin de Shift est obligatoire. " +
+            "Veuillez fournir des informations suffisantes."
+        );
+
+        if (champ) champ.focus();
+
+        return false;
+    }
+
+    const confirmation = confirm(
+        "Confirmez-vous la fin du Shift ? " +
+        "Le rapport sera enregistré."
+    );
+
+    if (!confirmation) {
+        return false;
+    }
+
+    // Clôturer une éventuelle pause encore ouverte.
+    const pause =
+        await obtenirPauseActiveShift(shift.id);
+
+    if (pause) {
+
+        const { error: erreurPause } =
+            await window.supabaseClient
+                .from("shifts_elevage_pauses")
+                .update({
+                    heure_fin: new Date().toISOString()
+                })
+                .eq("id", pause.id);
+
+        if (erreurPause) {
+
+            console.error(
+                "Erreur clôture pause :",
+                erreurPause
+            );
+
+            alert(
+                "Impossible de clôturer la pause. " +
+                "Le Shift n'a pas été terminé."
+            );
+
+            return false;
+        }
+    }
+
+    // Enregistrer le rapport et terminer le Shift.
+    const { data, error } = await window.supabaseClient
+        .from("shifts_elevage")
+        .update({
+
+            heure_depart: new Date().toISOString(),
+
+            statut: "Terminé",
+
+            observations_sortie: rapport
+
+        })
+        .eq("id", shift.id)
+        .eq("statut", "En cours")
+        .select("id");
+
+    if (error) {
+
+        console.error(
+            "Erreur fin de Shift :",
+            error
+        );
+
+        alert(
+            "Impossible de terminer le Shift : " +
+            error.message
+        );
+
+        return false;
+    }
+
+    if (!data || data.length === 0) {
+
+        alert(
+            "Le Shift n'a pas été clôturé. " +
+            "Vérifiez son statut dans Supabase."
+        );
+
+        return false;
+    }
+
+    localStorage.removeItem("shiftElevageActif");
+
+    alert(
+        "Rapport enregistré avec succès. " +
+        "Le Shift est maintenant terminé."
+    );
+
+    await chargerCommandesShiftElevage();
+
+    if (
+        typeof afficherFormulaireRapportEntreeElevage
+        === "function"
+    ) {
+        await afficherFormulaireRapportEntreeElevage();
+    }
+
+    return true;
+}
+
+
+// Fonctions accessibles depuis les autres écrans.
+window.chargerCommandesShiftElevage =
+    chargerCommandesShiftElevage;
+
+window.commencerPauseShiftElevage =
+    commencerPauseShiftElevage;
+
+window.reprendreShiftElevage =
+    reprendreShiftElevage;
+
+window.terminerShiftElevage =
+    terminerShiftElevage;
+
+
+/* =========================================================
    18. RAPPORT D'ENTRÉE — AFFICHAGE DU FORMULAIRE
 ========================================================= */
 
