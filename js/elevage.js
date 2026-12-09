@@ -5250,19 +5250,17 @@ const agentId = sessionERP.utilisateur_id;
 
     const nouveauShift = {
 
-        agent_nom:
-            agent,
+    agent_id: agentId,
 
-        date_shift:
-            obtenirDateAujourdHui(),
+    agent_nom: agent,
 
-        type_shift:
-            type,
+    date_shift: obtenirDateAujourdHui(),
 
-        statut:
-            "En cours"
+    type_shift: type,
 
-    };
+    statut: "En cours"
+
+};
 
 
     try {
