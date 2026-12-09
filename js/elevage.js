@@ -5180,8 +5180,21 @@ async function demarrerShiftElevage(typeShift) {
     }
 
 
-    const agent =
-        obtenirUtilisateur();
+    const sessionERP =
+    obtenirSessionERPElevage();
+
+if (!sessionERP) {
+
+    alert(
+        "Session ERP introuvable. Veuillez vous reconnecter."
+    );
+
+    return null;
+}
+
+const agent = sessionERP.nom;
+
+const agentId = sessionERP.utilisateur_id;
 
 
     const type =
