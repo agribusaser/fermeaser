@@ -5097,69 +5097,52 @@ async function testerTableShiftsElevage() {
 
 }
 
-
-/* =========================================================
+/* =====================================================
    RÉCUPÉRER LE SHIFT EN COURS DE L'AGENT
-========================================================= */
+===================================================== */
 
 async function obtenirShiftEnCours() {
 
     if (!supabaseDisponiblePourShift()) {
-
         return null;
     }
 
-
-    const agent =
-        obtenirUtilisateur();
-
-
     try {
+        const sessionERP = obtenirSessionERPElevage();
 
-        const {
-            data,
-            error
-        } = await window.supabaseClient
-            .from("shifts_elevage")
-            .select("*")
-            .eq("agent_nom", agent)
-            .eq("statut", "En cours")
-            .order(
-                "heure_arrivee",
-                {
-                    ascending: false
-                }
-            )
-            .limit(1)
-            .maybeSingle();
-
-
-        if (error) {
-
-            console.error(
-                "Erreur recherche Shift en cours :",
-                error
-            );
-
+        if (!sessionERP || !sessionERP.utilisateur_id) {
             return null;
         }
 
+        const { data, error } = await window.supabaseClient
+            .from("shifts_elevage")
+            .select("*")
+            .eq("agent_id", sessionERP.utilisateur_id)
+            .eq("statut", "En cours")
+            .order("heure_arrivee", {
+                ascending: false
+            })
+            .limit(1)
+            .maybeSingle();
+
+        if (error) {
+            console.error(
+                "Erreur récupération du Shift :",
+                error
+            );
+            throw error;
+        }
 
         return data || null;
 
-    }
-    catch (erreur) {
-
+    } catch (erreur) {
         console.error(
             "Erreur obtenirShiftEnCours :",
             erreur
         );
-
         return null;
     }
-
 }
-
 
 /* =========================================================
    DÉMARRER UN SHIFT
