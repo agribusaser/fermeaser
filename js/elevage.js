@@ -6568,131 +6568,157 @@ async function reprendreShiftElevage() {
 
 
 // Terminer le Shift avec rapport obligatoire.
+
 async function terminerShiftElevage() {
 
-    const shift = await obtenirShiftEnCours();
-
-    if (!shift) {
-        return alert("Aucun Shift actif.");
-    }
-
-    const champ = document.getElementById(
-        "observationsSortieShift"
+    const bouton = document.getElementById(
+        "btnConfirmerFinShift"
     );
 
-    const rapport = champ
-        ? champ.value.trim()
-        : "";
+    try {
 
-    if (rapport.length < 10) {
+        const shift = await obtenirShiftEnCours();
 
-        alert(
-            "Le rapport de fin de Shift est obligatoire. " +
-            "Veuillez fournir des informations suffisantes."
+        if (!shift) {
+            alert("Aucun Shift actif.");
+            return false;
+        }
+
+        const champ = document.getElementById(
+            "observationsSortieShift"
         );
 
-        if (champ) champ.focus();
+        const rapport = champ
+            ? champ.value.trim()
+            : "";
 
-        return false;
-    }
-
-    const confirmation = confirm(
-        "Confirmez-vous la fin du Shift ? " +
-        "Le rapport sera enregistré."
-    );
-
-    if (!confirmation) {
-        return false;
-    }
-
-    // Clôturer une éventuelle pause encore ouverte.
-    const pause =
-        await obtenirPauseActiveShift(shift.id);
-
-    if (pause) {
-
-        const { error: erreurPause } =
-            await window.supabaseClient
-                .from("shifts_elevage_pauses")
-                .update({
-                    heure_fin: new Date().toISOString()
-                })
-                .eq("id", pause.id);
-
-        if (erreurPause) {
-
-            console.error(
-                "Erreur clôture pause :",
-                erreurPause
-            );
+        if (rapport.length < 10) {
 
             alert(
-                "Impossible de clôturer la pause. " +
-                "Le Shift n'a pas été terminé."
+                "Le rapport de fin de Shift est obligatoire. " +
+                "Veuillez fournir des informations suffisantes."
             );
+
+            if (champ) champ.focus();
 
             return false;
         }
-    }
 
-    // Enregistrer le rapport et terminer le Shift.
-    const { data, error } = await window.supabaseClient
-        .from("shifts_elevage")
-        .update({
+        const confirmation = confirm(
+            "Confirmez-vous la fin du Shift ? " +
+            "Le rapport sera enregistré."
+        );
 
-            heure_depart: new Date().toISOString(),
+        if (!confirmation) {
+            return false;
+        }
 
-            statut: "Terminé",
+        if (bouton) {
+            bouton.disabled = true;
+            bouton.innerHTML =
+                '<span class="spinner-border spinner-border-sm me-2"></span>' +
+                'Enregistrement...';
+        }
 
-            observations_sortie: rapport
+        // Vérifier si une pause est encore ouverte.
+        const pause = await obtenirPauseActiveShift(shift.id);
 
-        })
-        .eq("id", shift.id)
-        .eq("statut", "En cours")
-        .select("id");
+        // 1. Terminer d'abord le Shift et enregistrer le rapport.
+        const { data, error } = await window.supabaseClient
+            .from("shifts_elevage")
+            .update({
+                heure_depart: new Date().toISOString(),
+                statut: "Terminé",
+                observations_sortie: rapport
+            })
+            .eq("id", shift.id)
+            .eq("statut", "En cours")
+            .select("id")
+            .maybeSingle();
 
-    if (error) {
+        if (error) {
+            throw error;
+        }
+
+        if (!data) {
+            alert(
+                "Le Shift n'a pas été clôturé. " +
+                "Vérifiez son statut dans Supabase."
+            );
+            return false;
+        }
+
+        // 2. Clôturer ensuite la pause éventuellement ouverte.
+        let avertissementPause = "";
+
+        if (pause) {
+
+            const { error: erreurPause } =
+                await window.supabaseClient
+                    .from("shifts_elevage_pauses")
+                    .update({
+                        heure_fin: new Date().toISOString()
+                    })
+                    .eq("id", pause.id)
+                    .is("heure_fin", null);
+
+            if (erreurPause) {
+
+                console.error(
+                    "Erreur clôture pause :",
+                    erreurPause
+                );
+
+                avertissementPause =
+                    "\nAttention : le Shift est terminé, " +
+                    "mais la clôture de la pause a échoué. " +
+                    "Vérifiez son enregistrement dans Supabase.";
+            }
+        }
+
+        // 3. Nettoyer et actualiser l'interface.
+        localStorage.removeItem("shiftElevageActif");
+
+        alert(
+            "Rapport enregistré avec succès. " +
+            "Le Shift est maintenant terminé." +
+            avertissementPause
+        );
+
+        await chargerCommandesShiftElevage();
+
+        if (
+            typeof afficherFormulaireRapportEntreeElevage
+            === "function"
+        ) {
+            await afficherFormulaireRapportEntreeElevage();
+        }
+
+        return true;
+
+    } catch (erreur) {
 
         console.error(
-            "Erreur fin de Shift :",
-            error
+            "Erreur lors de la fin du Shift :",
+            erreur
         );
 
         alert(
-            "Impossible de terminer le Shift : " +
-            error.message
+            "Une erreur est survenue pendant la clôture du Shift : " +
+            (erreur.message || erreur)
         );
 
         return false;
+
+    } finally {
+
+        if (bouton) {
+            bouton.disabled = false;
+            bouton.innerHTML =
+                '<i class="fa-solid fa-check me-2"></i>' +
+                'Valider le rapport et terminer';
+        }
     }
-
-    if (!data || data.length === 0) {
-
-        alert(
-            "Le Shift n'a pas été clôturé. " +
-            "Vérifiez son statut dans Supabase."
-        );
-
-        return false;
-    }
-
-    localStorage.removeItem("shiftElevageActif");
-
-    alert(
-        "Rapport enregistré avec succès. " +
-        "Le Shift est maintenant terminé."
-    );
-
-    await chargerCommandesShiftElevage();
-
-    if (
-        typeof afficherFormulaireRapportEntreeElevage
-        === "function"
-    ) {
-        await afficherFormulaireRapportEntreeElevage();
-    }
-
-    return true;
 }
 
 
