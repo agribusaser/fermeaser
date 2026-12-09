@@ -74,21 +74,56 @@ function obtenirDateAujourdHui() {
 }
 
 
+
+/*====================================================
+  SESSION UTILISATEUR - FERME ASHER ERP
+====================================================*/
+
+function obtenirSessionERPElevage() {
+
+    try {
+
+        const session = JSON.parse(
+            sessionStorage.getItem("sessionERP") || "null"
+        );
+
+        if (
+            !session ||
+            !session.utilisateur_id ||
+            !session.auth_user_id
+        ) {
+            return null;
+        }
+
+        return session;
+
+    } catch (erreur) {
+
+        console.error(
+            "Erreur récupération session ERP :",
+            erreur
+        );
+
+        return null;
+    }
+}
+
+
+/*====================================================
+  NOM DE L'UTILISATEUR CONNECTÉ
+====================================================*/
+
 function obtenirUtilisateur() {
 
-    return (
-        localStorage.getItem(
-            "utilisateur"
-        )
-        ||
-        localStorage.getItem(
-            "utilisateurConnecte"
-        )
-        ||
-        "Administrateur"
-    );
+    const session = obtenirSessionERPElevage();
 
+    if (session) {
+        return session.nom;
+    }
+
+    return null;
 }
+
 
 
 function obtenirDonnees(nom) {
